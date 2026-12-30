@@ -441,6 +441,25 @@ static Value eval_expr(InterpState *state, Env *env, Node *expr) {
         case N_PRECISION:
             return eval_expr(state, env, expr->as.precision.value);
 
+        /* Explicit cast. The interpreter keeps doshomik as a double while the
+         * generated C uses float, so narrow through float (and char) here to
+         * give the same answer as the compiled program. */
+        case N_CAST: {
+            Value v = eval_expr(state, env, expr->as.cast.operand);
+            if (state->halted) { free_value(v); return dummy; }
+            Value result = dummy;
+            int from_float = (v.type == TYPE_FLOAT);
+            if (expr->as.cast.to == TYPE_FLOAT) {
+                result = make_float(from_float ? (float)v.as.f : (float)v.as.i);
+            } else {
+                int whole = from_float ? (int)(float)v.as.f : v.as.i;
+                result = (expr->as.cast.to == TYPE_CHAR) ? make_char((char)whole)
+                                                         : make_int(whole);
+            }
+            free_value(v);
+            return result;
+        }
+
         case N_LITERAL_NUM:
             if (expr->inferred == TYPE_FLOAT)
                 return make_float(expr->as.num.value);

@@ -1,0 +1,4 @@
+// e73_cast_lekha.bnl — lekha cannot be cast, in either direction (MSG_ERR_CAST_STR=58)
+lekha s = "12";
+shongkha x = (shongkha) s;
+dekhao((lekha) 5);

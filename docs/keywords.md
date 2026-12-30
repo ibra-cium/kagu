@@ -126,6 +126,7 @@ Watch for collisions the new keywords introduce:
 ## Differences from C
 
 - **Assignment is a statement**: `x = 5;` ebong compound assignment `+=`, `-=` statement hisebe kaj kore, expression e boshe na.
+- **Explicit cast**: `(shongkha) d`, `(doshomik) a / b`, `(okkhor) 65` — C er motoi. Cast shudhu `shongkha`, `doshomik` ar `okkhor` er moddhe cholbe; `lekha` ba pointer cast kora jabe na. `(doshomik) a / b` te age `a` bodlay, tarpor bhag hoy; `(doshomik) (a / b)` te age bhag hoy. `.ghor(n)` er shathe bracket lagbe: `((doshomik) a / b).ghor(3)`.
 - **Postfix only for `++` and `--`**: `i++` ba `i--` deya jabe, kintu `++i` ba `--i` shuru te deya jabe na.
 - **Array bounds checking**: Talika (array) er bounds browser IDE ba interpreter e check kora hoy (bhul index e runtime error dey), kintu compiled C code e bounds check thake na.
 - **Print precision with `.ghor(n)`**: `dekhao()` er bhitore `doshomik` shongkhar shathe `.ghor(n)` bebohar kore doshomik-er por koy ghor dekhabe ta nirdharon kora jay (default 2 ghor). C te eta format specifier `%.<n>f` hisebe emit hoy.

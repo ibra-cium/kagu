@@ -1,0 +1,16 @@
+// 186_type_cast.bnl — explicit cast between shongkha, doshomik and okkhor
+shongkha a = 7;
+shongkha b = 2;
+doshomik d = 3.99;
+okkhor c = 'A';
+
+dekhao(a / b, "\n");
+dekhao((doshomik) a / b, "\n");
+dekhao((doshomik) (a / b), "\n");
+dekhao((shongkha) d, "\n");
+dekhao((shongkha) -2.75, "\n");
+dekhao((shongkha) c, "\n");
+dekhao((okkhor) 66, "\n");
+dekhao((okkhor) (c + 2), "\n");
+dekhao((doshomik) c, "\n");
+dekhao((okkhor) 67.9, "\n");

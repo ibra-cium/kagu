@@ -184,6 +184,14 @@ static void codegen_expr_inner(StrBuf *out, Node *expr, int parent_prec, int is_
             if (need_parens) sb_append_char(out, ')');
             break;
         }
+        case N_CAST:
+            /* Same precedence as unary ! and -: (float)a needs no parens around
+             * a plain name, but (float)(a + b) does. */
+            if (expr->as.cast.to == TYPE_FLOAT) sb_append(out, "(float)");
+            else if (expr->as.cast.to == TYPE_CHAR) sb_append(out, "(char)");
+            else sb_append(out, "(int)");
+            codegen_expr_inner(out, expr->as.cast.operand, 8, 0);
+            break;
         case N_INDEX:
             codegen_expr_inner(out, expr->as.index_expr.target, 8, 0);
             sb_append_char(out, '[');

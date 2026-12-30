@@ -1,0 +1,4 @@
+// e74_cast_pointer.bnl — a pointer cannot be cast (MSG_ERR_CAST_PTR=59)
+shongkha a = 1;
+shongkha pointer p = a.erthikana();
+shongkha x = (shongkha) p;

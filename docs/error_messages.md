@@ -814,6 +814,44 @@ dekhao(x.ghor(2).ghor(3));
 
 
 
+## Type cast errors
+
+
+
+### 58. MSG_ERR_CAST_STR
+
+**Message:** `Line %d: "lekha" er type bodlano (cast) jabe na.`
+
+**Suggestion:** `Cast shudhu shongkha, doshomik ar okkhor er moddhe cholbe.`
+
+**Condition:** Casting to `lekha`, or casting a `lekha` value to another type.
+
+```bangalish
+
+shongkha x = (shongkha) "12";
+
+```
+
+
+
+### 59. MSG_ERR_CAST_PTR
+
+**Message:** `Line %d: pointer er type bodlano (cast) jabe na.`
+
+**Condition:** The operand of a cast is a pointer.
+
+```bangalish
+
+shongkha n = (shongkha) p;
+
+```
+
+
+
+---
+
+
+
 ## v2 — `kagu` tool messages (bilingual)
 
 

@@ -150,6 +150,10 @@ jodi (a > 0 ebong b > 0) { }          // &&
 jodi (a == 1 tasara b == 1) { }       // ||
 jodi (ulto (a == b)) { }              // !
 
+// explicit cast — shongkha, doshomik, okkhor only (not lekha, not pointers)
+shongkha n = (shongkha) 3.99;         // (int)3.99  -> 3
+dekhao((doshomik) a / b);             // (float)a / b — converts a, then divides
+
 // control flow
 jodi ( ) { } nahole jodi ( ) { } nahole { }
 jotokkhon (x < 10) { }

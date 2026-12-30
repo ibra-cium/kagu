@@ -86,5 +86,10 @@ extern const char *MSG_ERR_GHOR_RANGE;
 extern const char *MSG_ERR_GHOR_PLACE;
 extern const char *MSG_ERR_GHOR_CHAIN;
 
+/* Explicit type cast errors */
+extern const char *MSG_ERR_CAST_STR;
+extern const char *MSG_SUGGEST_CAST_STR;
+extern const char *MSG_ERR_CAST_PTR;
+
 #endif /* BNLANG_MESSAGES_H */
 

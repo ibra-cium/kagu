@@ -1,0 +1,25 @@
+// 187_type_cast_expr.bnl — casts inside larger expressions
+kaj shongkha gol(doshomik x) {
+    ferot (shongkha) (x + 0.5);
+}
+
+kaj doshomik gor(shongkha jog, shongkha n) {
+    ferot (doshomik) jog / n;
+}
+
+shongkha nums sorbochho(3) = {10, 20, 35};
+doshomik i = 1.9;
+shongkha x = 9;
+shongkha pointer p = x.erthikana();
+
+dekhao(nums[(shongkha) i], "\n");
+dekhao(gol(2.6), " ", gol(2.4), "\n");
+dekhao(gor(10, 4), "\n");
+dekhao(((doshomik) x / 2).ghor(3), "\n");
+dekhao((doshomik) p.erman() / 2, "\n");
+dekhao(-(shongkha) i, "\n");
+dekhao((shongkha) (doshomik) x, "\n");
+dekhao((x) + 1, "\n");
+jodi ((shongkha) i == 1) {
+    dekhao("mile geche\n");
+}

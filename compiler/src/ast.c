@@ -95,6 +95,7 @@ void ast_arena_free_all(void) {
             case N_NULL:
             case N_CHAR_LIT:
             case N_PRECISION:
+            case N_CAST:
                 break;
             default:
                 break;
@@ -309,6 +310,10 @@ static void ast_print(Node *n, int level, StrBuf *sb) {
         case N_PRECISION:
             sb_appendf(sb, "Precision (%d)\n", n->as.precision.digits);
             ast_print(n->as.precision.value, level + 1, sb);
+            break;
+        case N_CAST:
+            sb_appendf(sb, "Cast %s\n", type_to_str(n->as.cast.to));
+            ast_print(n->as.cast.operand, level + 1, sb);
             break;
     }
 }

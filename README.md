@@ -172,6 +172,21 @@ kaj shongkha bodlao(shongkha pointer a, shongkha pointer b) {
 }
 ```
 
+### Type Casting
+
+Convert explicitly between `shongkha`, `doshomik`, and `okkhor` by writing the type in brackets:
+
+```bnlang
+shongkha a = 7;
+shongkha b = 2;
+dekhao(a / b, "\n");                 // 3    (integer division)
+dekhao((doshomik) a / b, "\n");      // 3.50
+dekhao((shongkha) 3.99, "\n");       // 3    (decimal part is dropped)
+dekhao((okkhor) 65, "\n");           // A
+```
+
+`lekha` and pointers cannot be cast.
+
 ### I/O & Decimal Print Precision (`.ghor(n)`)
 
 `doshomik` values print with 2 decimal places (`%.2f`) by default. Use `.ghor(n)` (`0`–`17`) inside `dekhao()` to control precision per print:

@@ -1,0 +1,4 @@
+// e75_cast_missing_paren.bnl — unclosed cast bracket is a clean syntax error
+doshomik d = 1.5;
+shongkha x = (shongkha d;
+dekhao(x);

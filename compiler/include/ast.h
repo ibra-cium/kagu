@@ -25,7 +25,8 @@ typedef enum {
     N_INDEX, N_ARR_INIT,
     N_LENGTH,
     N_ADDR, N_DEREF, N_NULL,
-    N_PRECISION
+    N_PRECISION,
+    N_CAST
 } NodeType;
 
 typedef struct Node Node;
@@ -66,6 +67,7 @@ struct Node {
         struct { Node *operand; }                      addr_expr;
         struct { Node *operand; }                      deref_expr;
         struct { Node *value; int digits; }            precision;
+        struct { DataType to; Node *operand; }         cast;
     } as;
 };
 

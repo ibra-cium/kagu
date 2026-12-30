@@ -1,0 +1,2 @@
+--- errors (1) ---
+Line 4: pointer er type bodlano (cast) jabe na.

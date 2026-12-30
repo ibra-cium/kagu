@@ -102,7 +102,11 @@ term         = factor { ( "+" | "-" ) factor } ;
 factor       = unary { ( "*" | "/" | "%" ) unary } ;
 
 unary        = ( "!" | "ulto" | "-" ) unary
+             | cast
              | postfix ;
+
+(* NEW: explicit cast. "lekha" parses here but is rejected in semantic.c *)
+cast         = "(" type ")" unary ;
 
 (* NEW: indexing and the two pointer forms chain left to right,
    so talika[i].erthikana() means &talika[i]                      *)
@@ -143,6 +147,8 @@ DIGIT        = "0".."9" ;
       of a statement, where IDENT can begin an assignment, an
       increment, or an expression statement. Parse a postfix
       expression first, then branch on the next token.
+      The other exception is "(": it starts a cast when the token
+      after it is a type name, and a grouped expression otherwise.
 
    2. "ebong", "tasara" and "ulto" never reach the parser as
       separate tokens. The lexer maps them to T_AND, T_OR and

@@ -47,6 +47,16 @@ static bool check(Parser *p, TokenType type) {
     return peek(p).type == type;
 }
 
+/* A "(" starts a cast only when a type name follows it; otherwise it is an
+ * ordinary grouped expression. This is the one place the expression grammar
+ * needs a second token of lookahead. */
+static bool check_cast(Parser *p) {
+    if (!check(p, T_LPAREN) || p->current + 1 >= p->count) return false;
+    TokenType next = p->tokens[p->current + 1].type;
+    return next == T_TYPE_INT || next == T_TYPE_FLOAT ||
+           next == T_TYPE_STR || next == T_TYPE_CHAR;
+}
+
 static bool match(Parser *p, TokenType type) {
     if (check(p, type)) {
         advance(p);
@@ -107,6 +117,7 @@ static Node *parse_comparison(Parser *p);
 static Node *parse_term(Parser *p);
 static Node *parse_factor(Parser *p);
 static Node *parse_unary(Parser *p);
+static Node *parse_cast(Parser *p);
 static Node *parse_postfix(Parser *p);
 static Node *parse_call(Parser *p);
 static Node *parse_primary(Parser *p);
@@ -783,7 +794,28 @@ static Node *parse_unary(Parser *p) {
         return unary;
     }
 
+    if (check_cast(p)) return parse_cast(p);
+
     return parse_postfix(p);
+}
+
+/* cast = "(" type ")" unary — the operand is a unary, so a cast binds tighter
+ * than * and /: (doshomik) a / b converts a first and then divides. */
+static Node *parse_cast(Parser *p) {
+    Token paren = advance(p); /* "(" — already checked by check_cast */
+    Node *node = node_new(N_CAST, paren.line);
+
+    if (match(p, T_TYPE_INT)) node->as.cast.to = TYPE_INT;
+    else if (match(p, T_TYPE_FLOAT)) node->as.cast.to = TYPE_FLOAT;
+    else if (match(p, T_TYPE_CHAR)) node->as.cast.to = TYPE_CHAR;
+    else if (match(p, T_TYPE_STR)) node->as.cast.to = TYPE_STR; /* rejected in semantic.c */
+
+    if (!match(p, T_RPAREN)) {
+        error_at(p, previous(p), "\")\" missing.");
+    }
+
+    node->as.cast.operand = parse_unary(p);
+    return node;
 }
 
 static Node *parse_postfix(Parser *p) {

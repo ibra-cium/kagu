@@ -770,6 +770,24 @@ static void walk_node(Node *node, ErrorList *errors) {
             node->inferred_ptr = 1;
             break;
 
+        case N_CAST:
+            walk_node(node->as.cast.operand, errors);
+            check_bare_array(node->as.cast.operand, errors);
+            if (node->as.cast.operand && node->as.cast.operand->inferred_ptr) {
+                char msg[256];
+                snprintf(msg, sizeof(msg), MSG_ERR_CAST_PTR, node->line);
+                err_add(errors, E_SEMANTIC, node->line, 0, msg);
+            } else if (node->as.cast.to == TYPE_STR ||
+                       (node->as.cast.operand && node->as.cast.operand->inferred == TYPE_STR)) {
+                char msg[256];
+                snprintf(msg, sizeof(msg), MSG_ERR_CAST_STR, node->line);
+                err_add_hint(errors, E_SEMANTIC, node->line, 0, msg, MSG_SUGGEST_CAST_STR);
+            }
+            node->inferred = node->as.cast.to;
+            node->inferred_arr = 0;
+            node->inferred_ptr = 0;
+            break;
+
         case N_PRECISION:
             walk_node(node->as.precision.value, errors);
             node->inferred = TYPE_NONE;

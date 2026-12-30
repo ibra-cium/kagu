@@ -1,0 +1,5 @@
+--- errors (2) ---
+Line 3: "lekha" er type bodlano (cast) jabe na.
+Cast shudhu shongkha, doshomik ar okkhor er moddhe cholbe.
+Line 4: "lekha" er type bodlano (cast) jabe na.
+Cast shudhu shongkha, doshomik ar okkhor er moddhe cholbe.

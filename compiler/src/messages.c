@@ -85,3 +85,7 @@ const char *MSG_ERR_GHOR_RANGE = "Line %d: \"ghor()\" e 0 theke 17 er moddhe sho
 const char *MSG_ERR_GHOR_PLACE = "Line %d: \"ghor()\" shudhu \"dekhao()\" er bhitore cholbe.";
 const char *MSG_ERR_GHOR_CHAIN = "Line %d: \"ghor()\" ekbar-i lekha jabe.";
 
+/* Explicit type cast errors */
+const char *MSG_ERR_CAST_STR = "Line %d: \"lekha\" er type bodlano (cast) jabe na.";
+const char *MSG_SUGGEST_CAST_STR = "Cast shudhu shongkha, doshomik ar okkhor er moddhe cholbe.";
+const char *MSG_ERR_CAST_PTR = "Line %d: pointer er type bodlano (cast) jabe na.";
