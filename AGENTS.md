@@ -319,6 +319,8 @@ One ticket per commit where possible. Reference the ticket ID in the body.
 - `okkhor` counts as an integer type for `++`, `--`, `%` and `%=`. MSG_ERR_INC_TARGET (22) and MSG_ERR_MOD_TYPE (23b) must accept it. `okkhor + shongkha` has type `shongkha`.
 - `lekha == lekha` in codegen must emit `strcmp(a, b) == 0`, not a C pointer comparison (which is always false for two different variables). Add `#include <string.h>` only when a string comparison or copy appears.
 - `N_PRECISION` sets `inferred = TYPE_NONE`. If you find yourself special-casing `N_CHAR_LIT` in codegen, `inferred` was not set in semantic.c and the fix belongs there.
+- A top-level variable is a local of C's `main()` unless a `kaj` uses it. `semantic.c` then sets `var_decl.is_shared`, and codegen declares it at file scope and assigns its starting value inside `main()`. In the same way `func_decl.needs_prototype` marks a `kaj` that is called above its definition.
+- In the interpreter use `make_float` for stored `doshomik` values and `make_double` for decimal literals. C does the same (`float` variables, `double` literals), and mixing them up breaks backend parity in comparisons and `.ghor(n)`.
 - The parser must not stop at the first error. Panic-mode recovery is a requirement.
 - Every path passed to `system()` must be quoted. Windows paths contain spaces.
 - The interpreter does not bounds-check by accident — it does it on purpose, and generated C does not. Do not "fix" either one.

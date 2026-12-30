@@ -38,8 +38,10 @@ struct Node {
     int inferred_ptr;       /* filled by semantic analysis */
     union {
         struct { Node **items; int count; }            program;
-        struct { DataType t; char *name; Node *init; int array_size; int is_pointer; } var_decl;
-        struct { DataType ret_type; char *name; Node **params; int param_count; Node *body; } func_decl;
+        struct { DataType t; char *name; Node *init; int array_size; int is_pointer;
+                 int is_shared; /* top-level variable that a kaj also uses */ } var_decl;
+        struct { DataType ret_type; char *name; Node **params; int param_count; Node *body;
+                 int needs_prototype; /* called by a kaj written above it */ } func_decl;
         struct { Node **items; int count; }            block;
         struct { Node *cond, *then_b, *else_b; }       if_stmt;
         struct { Node *cond, *body; }                  while_stmt;

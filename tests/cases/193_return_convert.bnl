@@ -1,0 +1,17 @@
+// 193_return_convert.bnl — numbers convert to the declared return / parameter type
+kaj shongkha katao(doshomik v) {
+    ferot v;
+}
+
+kaj doshomik banao(shongkha v) {
+    ferot v;
+}
+
+kaj shongkha dekha(doshomik v) {
+    dekhao(v, "\n");
+    ferot 0;
+}
+
+dekhao(katao(2.9), "\n");
+dekhao(banao(3), "\n");
+dekha(5);

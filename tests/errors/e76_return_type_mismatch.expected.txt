@@ -1,0 +1,4 @@
+--- errors (3) ---
+Line 3: "lekha"-te "shongkha" rakha jabe na.
+Line 6: "shongkha"-te "lekha" rakha jabe na.
+Line 9: "okkhor" ar "doshomik" mesano jabe na.

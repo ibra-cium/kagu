@@ -1,0 +1,29 @@
+// 189_shared_variables.bnl — a kaj can read and change top-level variables
+shongkha gonona = 5;
+doshomik mot;
+lekha naam = "Rafi";
+shongkha nums sorbochho(3) = {10, 20};
+shongkha x = 3;
+shongkha pointer p = x.erthikana();
+shongkha alada = 1;
+
+kaj shongkha barao(shongkha koto) {
+    gonona += koto;
+    mot += 1.5;
+    nums[2] = gonona;
+    naam = "Mim";
+    p.erman() = 99;
+    ferot gonona;
+}
+
+kaj shongkha nijer() {
+    shongkha gonona = 1000;
+    ferot gonona;
+}
+
+dekhao(gonona, " ", naam, "\n");
+barao(2);
+barao(3);
+dekhao(gonona, " ", mot, " ", naam, "\n");
+dekhao(nums[0], " ", nums[1], " ", nums[2], "\n");
+dekhao(x, " ", nijer(), " ", gonona, " ", alada, "\n");

@@ -19,6 +19,7 @@ typedef struct {
             Box     *target;
         } ptr;
     } as;
+    int      is_double; /* TYPE_FLOAT only: C computes this value as double, not float */
 } Value;
 
 /* -------------------------------------------------------------------------

@@ -85,6 +85,10 @@ static Value clone_value(Value v) {
         cloned.as.s  = dup_string(v.as.s);
         return cloned;
     }
+    if (v.type == TYPE_FLOAT && !v.is_pointer) {
+        v.as.f = (float)v.as.f; /* variables are float, even when the value was not */
+        v.is_double = 0;
+    }
     return v;
 }
 
@@ -256,8 +260,14 @@ static Node *func_table_lookup(const char *name) {
 static Value make_int(int i) {
     Value v; v.type = TYPE_INT; v.is_pointer = 0; v.as.i = i; return v;
 }
+/* doshomik is a C float, so every stored value is rounded to float precision. */
 static Value make_float(double f) {
-    Value v; v.type = TYPE_FLOAT; v.is_pointer = 0; v.as.f = f; return v;
+    Value v; v.type = TYPE_FLOAT; v.is_pointer = 0; v.as.f = (float)f; v.is_double = 0; return v;
+}
+/* A decimal literal such as 3.7 is a C double, and so is any sum or product
+ * that contains one. It becomes a float only when it is stored. */
+static Value make_double(double f) {
+    Value v; v.type = TYPE_FLOAT; v.is_pointer = 0; v.as.f = f; v.is_double = 1; return v;
 }
 static Value make_str(const char *s) {
     Value v; v.type = TYPE_STR; v.is_pointer = 0; v.as.s = dup_string(s); return v;
@@ -271,6 +281,51 @@ static Value make_ptr(DataType base, Box *target) {
 }
 static Value make_null_ptr(DataType base) {
     Value v; v.type = base; v.is_pointer = 1; v.as.ptr.base = base; v.as.ptr.target = NULL; return v;
+}
+
+/* Numeric value of a shongkha, okkhor or doshomik. Reading as.f from a value
+ * that is stored in as.i gives garbage, so mixed arithmetic goes through here. */
+static double to_double(Value v) {
+    return (v.type == TYPE_FLOAT) ? v.as.f : (double)v.as.i;
+}
+
+/* C truth: zero and NULL are false, everything else is true. */
+static int is_truthy(Value v) {
+    if (v.is_pointer) return v.as.ptr.target != NULL;
+    return to_double(v) != 0.0;
+}
+
+/* Convert a number to the declared type of a parameter or a return value. */
+static Value convert_number(Value v, DataType to) {
+    if (v.is_pointer || v.type == TYPE_STR || v.type == TYPE_NONE) return v;
+    if (to == TYPE_FLOAT) return make_float(to_double(v));
+    int whole = (v.type == TYPE_FLOAT) ? (int)v.as.f : v.as.i;
+    if (to == TYPE_INT)  return make_int(whole);
+    if (to == TYPE_CHAR) return make_char((char)whole);
+    return v;
+}
+
+/* Codegen divides through a float helper unless the divisor is a literal. */
+static int is_number_literal(Node *node) {
+    while (node && node->type == N_UNARY && node->as.unary.op == T_MINUS) {
+        node = node->as.unary.operand;
+    }
+    return node && (node->type == N_LITERAL_NUM || node->type == N_CHAR_LIT);
+}
+
+/* Result of x += d on a shongkha: C works in float here too, unless the right
+ * side is a double. Division always goes through the float helper. */
+static double round_compound(double result, Value rhs, Node *stmt) {
+    if (rhs.type != TYPE_FLOAT) return result;
+    int helper = stmt->as.assign.op == T_SLASH_EQ && !is_number_literal(stmt->as.assign.value);
+    return (helper || !rhs.is_double) ? (float)result : result;
+}
+
+/* A lekha variable holds at most LEKHA_MAX_CHARS characters. */
+static void clip_text(Value *v) {
+    if (v->type == TYPE_STR && !v->is_pointer && v->as.s && strlen(v->as.s) > LEKHA_MAX_CHARS) {
+        v->as.s[LEKHA_MAX_CHARS] = '\0';
+    }
 }
 
 /* =========================================================================
@@ -428,7 +483,7 @@ static Box *resolve_lvalue_box(InterpState *state, Env *env, Node *node) {
  * ========================================================================= */
 
 static Value eval_expr(InterpState *state, Env *env, Node *expr) {
-    Value dummy = {TYPE_NONE, 0, {0}};
+    Value dummy = {TYPE_NONE, 0, {0}, 0};
     if (state->halted || !expr) return dummy;
 
     switch (expr->type) {
@@ -443,8 +498,9 @@ static Value eval_expr(InterpState *state, Env *env, Node *expr) {
 
         case N_LITERAL_NUM:
             if (expr->inferred == TYPE_FLOAT)
-                return make_float(expr->as.num.value);
-            return make_int((int)expr->as.num.value);
+                return make_double(expr->as.num.value);
+            /* Through long long, so an oversized number wraps as it does in C. */
+            return make_int((int)(long long)expr->as.num.value);
 
         case N_LITERAL_STR:
             return make_str(expr->as.str.value);
@@ -505,6 +561,22 @@ static Value eval_expr(InterpState *state, Env *env, Node *expr) {
         case N_BINARY: {
             Value left = eval_expr(state, env, expr->as.binary.left);
             if (state->halted) { free_value(left); return dummy; }
+
+            /* Short-circuit: skip the right side once the left side decides.
+             * jodi (x != 0 ebong 10 / x > 1) relies on this. */
+            TokenType logic = expr->as.binary.op;
+            if (logic == T_AND || logic == T_OR) {
+                int truth = is_truthy(left);
+                free_value(left);
+                if (truth == (logic == T_AND)) {
+                    Value rhs = eval_expr(state, env, expr->as.binary.right);
+                    if (state->halted) { free_value(rhs); return dummy; }
+                    truth = is_truthy(rhs);
+                    free_value(rhs);
+                }
+                return make_int(truth);
+            }
+
             Value right = eval_expr(state, env, expr->as.binary.right);
             if (state->halted) { free_value(left); free_value(right); return dummy; }
 
@@ -532,7 +604,7 @@ static Value eval_expr(InterpState *state, Env *env, Node *expr) {
                     free_value(left); free_value(right); return dummy;
                 }
             } else if (op == T_SLASH && expr->inferred == TYPE_FLOAT) {
-                if (right.as.f == 0.0) {
+                if (to_double(right) == 0.0) {
                     err_addf(state->errors, E_RUNTIME, expr->line, 0,
                             MSG_ERR_DIV_ZERO, expr->line);
                     state->halted = 1;
@@ -556,7 +628,34 @@ static Value eval_expr(InterpState *state, Env *env, Node *expr) {
             /* T-165: TYPE_CHAR uses integer arithmetic (okkhor counts as int type).
              * The result type follows expr->inferred: TYPE_CHAR ops return char,
              * TYPE_INT ops (including okkhor + shongkha) return int. */
-            if (expr->inferred == TYPE_INT || expr->inferred == TYPE_CHAR) {
+            if (left.type == TYPE_FLOAT || right.type == TYPE_FLOAT) {
+                double l = to_double(left), r = to_double(right);
+                /* Same rule as C: float op float is float, but one double
+                 * operand makes the whole operation double. */
+                int wide = (left.type == TYPE_FLOAT && left.is_double) ||
+                           (right.type == TYPE_FLOAT && right.is_double);
+                if (op == T_SLASH && !is_number_literal(expr->as.binary.right)) {
+                    l = (float)l; r = (float)r; wide = 0;
+                }
+                if (!wide) { l = (float)l; r = (float)r; }
+                double answer = 0.0;
+                switch (op) {
+                    case T_PLUS:  answer = l + r; break;
+                    case T_MINUS: answer = l - r; break;
+                    case T_STAR:  answer = l * r; break;
+                    case T_SLASH: answer = l / r; break;
+                    case T_EQ:    result = make_int(l == r);  break;
+                    case T_NEQ:   result = make_int(l != r);  break;
+                    case T_LT:    result = make_int(l < r);   break;
+                    case T_LTE:   result = make_int(l <= r);  break;
+                    case T_GT:    result = make_int(l > r);   break;
+                    case T_GTE:   result = make_int(l >= r);  break;
+                    default: break;
+                }
+                if (expr->inferred == TYPE_FLOAT) {
+                    result = wide ? make_double(answer) : make_float(answer);
+                }
+            } else if (expr->inferred == TYPE_INT || expr->inferred == TYPE_CHAR) {
                 int l = left.as.i, r = right.as.i;
                 int is_char = (expr->inferred == TYPE_CHAR);
                 switch (op) {
@@ -571,24 +670,6 @@ static Value eval_expr(InterpState *state, Env *env, Node *expr) {
                     case T_LTE:   result = make_int(l <= r); break;
                     case T_GT:    result = make_int(l > r);  break;
                     case T_GTE:   result = make_int(l >= r); break;
-                    case T_AND:   result = make_int(l && r); break;
-                    case T_OR:    result = make_int(l || r); break;
-                    default: break;
-                }
-            } else if (expr->inferred == TYPE_FLOAT) {
-                double l = (left.type  == TYPE_INT) ? (double)left.as.i  : left.as.f;
-                double r = (right.type == TYPE_INT) ? (double)right.as.i : right.as.f;
-                switch (op) {
-                    case T_PLUS:  result = make_float(l + r); break;
-                    case T_MINUS: result = make_float(l - r); break;
-                    case T_STAR:  result = make_float(l * r); break;
-                    case T_SLASH: result = make_float(l / r); break;
-                    case T_EQ:    result = make_int(l == r);  break;
-                    case T_NEQ:   result = make_int(l != r);  break;
-                    case T_LT:    result = make_int(l < r);   break;
-                    case T_LTE:   result = make_int(l <= r);  break;
-                    case T_GT:    result = make_int(l > r);   break;
-                    case T_GTE:   result = make_int(l >= r);  break;
                     default: break;
                 }
             }
@@ -602,16 +683,17 @@ static Value eval_expr(InterpState *state, Env *env, Node *expr) {
             Value operand = eval_expr(state, env, expr->as.unary.operand);
             if (state->halted) { free_value(operand); return dummy; }
             Value result = dummy;
-            /* T-165: TYPE_CHAR uses integer arithmetic */
-            if (expr->inferred == TYPE_INT || expr->inferred == TYPE_CHAR) {
+            if (expr->as.unary.op == T_BANG) {
+                result = make_int(!is_truthy(operand));
+            } else if (expr->inferred == TYPE_INT || expr->inferred == TYPE_CHAR) {
+                /* T-165: TYPE_CHAR uses integer arithmetic */
                 int val = operand.as.i;
                 if (expr->as.unary.op == T_MINUS)
                     result = (expr->inferred == TYPE_CHAR) ? make_char(-val) : make_int(-val);
-                else if (expr->as.unary.op == T_BANG)
-                    result = make_int(!val);
             } else if (expr->inferred == TYPE_FLOAT) {
                 double val = operand.as.f;
-                if (expr->as.unary.op == T_MINUS) result = make_float(-val);
+                if (expr->as.unary.op == T_MINUS)
+                    result = operand.is_double ? make_double(-val) : make_float(-val);
             }
             free_value(operand);
             return result;
@@ -679,18 +761,7 @@ static Value eval_expr(InterpState *state, Env *env, Node *expr) {
                         env_define_box_alias(frame, pname, arg_boxes[i]);
                     }
                 } else {
-                    Value v = arg_vals[i];
-                    if (ptype == TYPE_INT && v.type == TYPE_CHAR && !v.is_pointer) {
-                        Value coerced = make_int(v.as.i);
-                        env_define(frame, pname, coerced);
-                        free_value(coerced);
-                    } else if (ptype == TYPE_CHAR && (v.type == TYPE_INT || v.type == TYPE_CHAR) && !v.is_pointer) {
-                        Value coerced = make_char(v.as.i);
-                        env_define(frame, pname, coerced);
-                        free_value(coerced);
-                    } else {
-                        env_define(frame, pname, v);
-                    }
+                    env_define(frame, pname, convert_number(arg_vals[i], ptype));
                 }
             }
             for (int i = 0; i < argc; i++) free_value(arg_vals[i]);
@@ -710,15 +781,7 @@ static Value eval_expr(InterpState *state, Env *env, Node *expr) {
                 ret = state->return_val;          /* take ownership */
                 state->return_val = dummy;        /* clear to avoid double-free */
                 state->returning  = 0;
-                if (fn->as.func_decl.ret_type == TYPE_CHAR && (ret.type == TYPE_INT || ret.type == TYPE_CHAR) && !ret.is_pointer) {
-                    int cv = ret.as.i;
-                    free_value(ret);
-                    ret = make_char(cv);
-                } else if (fn->as.func_decl.ret_type == TYPE_INT && ret.type == TYPE_CHAR && !ret.is_pointer) {
-                    int iv = ret.as.i;
-                    free_value(ret);
-                    ret = make_int(iv);
-                }
+                ret = convert_number(ret, fn->as.func_decl.ret_type);
             }
             return ret;
         }
@@ -757,9 +820,14 @@ static void exec_stmt(InterpState *state, Env *env, Node *stmt) {
         }
 
         case N_VAR_DECL: {
+            /* Shared variables already exist (see interp_run); without a
+             * starting value there is nothing left to do on this line. */
+            if (stmt->as.var_decl.is_shared && !stmt->as.var_decl.init &&
+                env_get_box(env, stmt->as.var_decl.name)) break;
+
             /* T-123: pointer declaration */
             if (stmt->as.var_decl.is_pointer) {
-                Value val = {TYPE_NONE, 1, {0}};
+                Value val = {TYPE_NONE, 1, {0}, 0};
                 if (stmt->as.var_decl.init) {
                     val = eval_expr(state, env, stmt->as.var_decl.init);
                     if (state->halted) { free_value(val); return; }
@@ -820,6 +888,7 @@ static void exec_stmt(InterpState *state, Env *env, Node *stmt) {
                             v = make_char(cv);
                         }
 
+                        if (v.type == TYPE_FLOAT && !v.is_pointer) v = make_float(v.as.f);
                         free_value(arr->elems[i]->val);
                         arr->elems[i]->val = v; /* transfer ownership */
                     }
@@ -830,7 +899,7 @@ static void exec_stmt(InterpState *state, Env *env, Node *stmt) {
             }
 
             /* Scalar declaration */
-            Value val = {TYPE_NONE, 0, {0}};
+            Value val = {TYPE_NONE, 0, {0}, 0};
             if (stmt->as.var_decl.init) {
                 val = eval_expr(state, env, stmt->as.var_decl.init);
                 if (state->halted) { free_value(val); return; }
@@ -861,6 +930,7 @@ static void exec_stmt(InterpState *state, Env *env, Node *stmt) {
                 else if (stmt->as.var_decl.t == TYPE_STR)   val = make_str("");
                 else if (stmt->as.var_decl.t == TYPE_CHAR)  val = make_char(0); /* T-165 */
             }
+            clip_text(&val);
             env_define(env, stmt->as.var_decl.name, val);
             free_value(val); /* env_define clones; we own our copy */
             break;
@@ -910,7 +980,7 @@ static void exec_stmt(InterpState *state, Env *env, Node *stmt) {
                 Box *elem = resolve_lvalue_box(state, env, target);
                 if (!elem) return;
 
-                Value new_val = {TYPE_NONE, 0, {0}};
+                Value new_val = {TYPE_NONE, 0, {0}, 0};
                 if (elem->val.type == TYPE_CHAR) {
                     /* T-165: char deref — single-char read, mirrors scanf(" %c", p) */
                     char ch;
@@ -945,7 +1015,7 @@ static void exec_stmt(InterpState *state, Env *env, Node *stmt) {
                 Box *elem = resolve_index_box(state, env, target);
                 if (!elem) return;
 
-                Value new_val = {TYPE_NONE, 0, {0}};
+                Value new_val = {TYPE_NONE, 0, {0}, 0};
                 if (elem->val.type == TYPE_CHAR) {
                     /* T-165: char array element — single-char read */
                     char ch;
@@ -977,7 +1047,7 @@ static void exec_stmt(InterpState *state, Env *env, Node *stmt) {
 
             /* Scalar nao(x) */
             Value current;
-            Value new_val = {TYPE_NONE, 0, {0}};
+            Value new_val = {TYPE_NONE, 0, {0}, 0};
             const char *name = target->as.variable.name;
             if (env_get(env, name, &current)) {
                 if (current.type == TYPE_CHAR) {
@@ -1063,6 +1133,7 @@ static void exec_stmt(InterpState *state, Env *env, Node *stmt) {
                         free_value(val);
                         val = make_char(cv);
                     }
+                    if (val.type == TYPE_FLOAT && !val.is_pointer) val = make_float(val.as.f);
                     free_value(elem->val);
                     elem->val = val; /* transfer ownership */
                 } else {
@@ -1091,6 +1162,7 @@ static void exec_stmt(InterpState *state, Env *env, Node *stmt) {
                                 l = (double)((int)l % (int)r); break;
                             default: break;
                         }
+                        l = round_compound(l, val, stmt);
                         free_value(val);
                         elem->val = (elem->val.type == TYPE_CHAR)
                                     ? make_char((int)l) : make_int((int)l);
@@ -1145,6 +1217,7 @@ static void exec_stmt(InterpState *state, Env *env, Node *stmt) {
                         free_value(val);
                         val = make_char(cv);
                     }
+                    if (val.type == TYPE_FLOAT && !val.is_pointer) val = make_float(val.as.f);
                     free_value(elem->val);
                     elem->val = val; /* transfer ownership */
                 } else {
@@ -1173,6 +1246,7 @@ static void exec_stmt(InterpState *state, Env *env, Node *stmt) {
                                 l = (double)((int)l % (int)r); break;
                             default: break;
                         }
+                        l = round_compound(l, val, stmt);
                         free_value(val);
                         /* T-165: preserve TYPE_CHAR for okkhor array elements */
                         elem->val = (stmt->inferred == TYPE_CHAR)
@@ -1252,6 +1326,7 @@ static void exec_stmt(InterpState *state, Env *env, Node *stmt) {
                                 l = (double)((int)l % (int)r); break;
                             default: break;
                         }
+                        l = round_compound(l, val, stmt);
                         free_value(val);
                         val = (stmt->inferred == TYPE_CHAR)
                               ? make_char((int)l) : make_int((int)l);
@@ -1279,6 +1354,7 @@ static void exec_stmt(InterpState *state, Env *env, Node *stmt) {
                 }
             }
             
+            clip_text(&val);
             env_set(env, name, val);
             free_value(val);
             break;
@@ -1325,7 +1401,7 @@ static void exec_stmt(InterpState *state, Env *env, Node *stmt) {
             Value current;
             const char *name = target->as.variable.name;
             if (env_get(env, name, &current)) {
-                Value new_val = {TYPE_NONE, 0, {0}};
+                Value new_val = {TYPE_NONE, 0, {0}, 0};
                 /* T-165: TYPE_CHAR also uses as.i; preserve the TYPE_CHAR type */
                 if (stmt->inferred == TYPE_INT) {
                     new_val = make_int(current.as.i + (stmt->as.incdec.is_inc ? 1 : -1));
@@ -1422,7 +1498,7 @@ static void exec_stmt(InterpState *state, Env *env, Node *stmt) {
 
         case N_RETURN: {
             /* ferot — evaluate the optional expression and signal the caller */
-            Value ret = {TYPE_NONE, 0, {0}};
+            Value ret = {TYPE_NONE, 0, {0}, 0};
             if (stmt->as.return_stmt.expr) {
                 ret = eval_expr(state, env, stmt->as.return_stmt.expr);
                 if (state->halted) { free_value(ret); return; }
@@ -1479,10 +1555,21 @@ void interp_run(Node *program, StrBuf *out, ErrorList *errors,
     state.stdin_data = (stdin_data != NULL) ? stdin_data : "";
     state.stdin_pos  = 0;
     state.returning  = 0;
-    state.return_val = (Value){TYPE_NONE, 0, {0}};
+    state.return_val = (Value){TYPE_NONE, 0, {0}, 0};
     state.breaking   = 0;
 
     Env *global_env = env_new(NULL);
+
+    /* A variable that functions use exists, zeroed, before the first statement
+     * runs. This matches the generated C, which keeps it at file scope. */
+    for (int i = 0; i < program->as.program.count; i++) {
+        Node *n = program->as.program.items[i];
+        if (n && n->type == N_VAR_DECL && n->as.var_decl.is_shared) {
+            Node zeroed = *n;
+            zeroed.as.var_decl.init = NULL;
+            exec_stmt(&state, global_env, &zeroed);
+        }
+    }
 
     /* Second pass: execute top-level declarations and statements */
     for (int i = 0; i < program->as.program.count; i++) {
@@ -1492,7 +1579,7 @@ void interp_run(Node *program, StrBuf *out, ErrorList *errors,
          * clear it defensively to avoid hanging the interpreter. */
         if (state.returning) {
             free_value(state.return_val);
-            state.return_val = (Value){TYPE_NONE, 0, {0}};
+            state.return_val = (Value){TYPE_NONE, 0, {0}, 0};
             state.returning  = 0;
         }
     }

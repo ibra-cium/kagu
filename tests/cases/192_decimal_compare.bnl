@@ -1,0 +1,17 @@
+// 192_decimal_compare.bnl — comparing and dividing doshomik values
+doshomik d = 3.7;
+doshomik a = 0.1;
+doshomik b = 0.2;
+doshomik c = 0.3;
+shongkha n = 3;
+shongkha x = 7;
+doshomik h = 2.5;
+
+jodi (d > 3.5) { dekhao("boro\n"); } nahole { dekhao("chhoto\n"); }
+jodi (d > 3 ebong d < 4) { dekhao("majhe\n"); }
+jodi (a + b == c) { dekhao("soman\n"); }
+jodi (ulto (d < 3.5)) { dekhao("thik\n"); }
+jodi (d != 3.7) { dekhao("float ar double alada\n"); }
+dekhao((d / n).ghor(6), "\n");
+x /= h;
+dekhao(x, "\n");

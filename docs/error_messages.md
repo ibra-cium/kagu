@@ -58,11 +58,15 @@ jod (a > 5) {} // suggest "jodi"
 
 **Message:** `Line %d: "shongkha"-te "lekha" rakha jabe na.`
 
+**Condition:** A `lekha` value given to a number variable, or returned with `ferot` from a number `kaj`.
+
 
 
 ### 5. MSG_ERR_ASSIGN_NUM_TO_STR
 
 **Message:** `Line %d: "lekha"-te "shongkha" rakha jabe na.`
+
+**Condition:** A number given to a `lekha` variable, or returned with `ferot` from a `lekha` `kaj`.
 
 
 

@@ -8,11 +8,13 @@
 
 static int in_function = 0;
 static int loop_depth = 0;
+static DataType current_ret_type = TYPE_NONE;   /* of the kaj being checked */
 static Node *current_parent = NULL;
 
 void semantic_reset(void) {
     in_function = 0;
     loop_depth = 0;
+    current_ret_type = TYPE_NONE;
     current_parent = NULL;
 }
 
@@ -174,6 +176,8 @@ static void walk_node(Node *node, ErrorList *errors) {
                 Symbol *orig = st_lookup_current(node->as.var_decl.name);
                 int orig_line = orig ? orig->declared_line : 0;
                 report_redeclared(errors, node->line, node->as.var_decl.name, orig_line);
+            } else if (parent && parent->type == N_PROGRAM) {
+                st_lookup_current(node->as.var_decl.name)->decl = node;
             }
             if (node->as.var_decl.array_size != 0 && node->as.var_decl.array_size != -1) {
                 if (node->as.var_decl.array_size < 1 || node->as.var_decl.array_size > 10000) {
@@ -235,6 +239,10 @@ static void walk_node(Node *node, ErrorList *errors) {
             break;
 
         case N_FUNC_DECL:
+            {
+                Symbol *self = st_lookup(node->as.func_decl.name);
+                if (self) self->is_defined = 1;
+            }
             st_push_scope();
             for (int i = 0; i < node->as.func_decl.param_count; i++) {
                 Node *param = node->as.func_decl.params[i];
@@ -250,7 +258,9 @@ static void walk_node(Node *node, ErrorList *errors) {
                 }
             }
             in_function = 1;
+            current_ret_type = node->as.func_decl.ret_type;
             walk_node(node->as.func_decl.body, errors);
+            current_ret_type = TYPE_NONE;
             in_function = 0;
             if (!has_return(node->as.func_decl.body)) {
                 char msg[256];
@@ -311,6 +321,8 @@ static void walk_node(Node *node, ErrorList *errors) {
             if (node->as.return_stmt.expr) {
                 walk_node(node->as.return_stmt.expr, errors);
                 check_bare_array(node->as.return_stmt.expr, errors);
+                /* A returned value follows the same type rules as an assignment. */
+                check_assignment_types(current_ret_type, node->as.return_stmt.expr->inferred, node->line, errors);
             }
             break;
 
@@ -456,7 +468,9 @@ static void walk_node(Node *node, ErrorList *errors) {
                 snprintf(msg, sizeof(msg), MSG_ERR_PTR_ARITH, node->line);
                 err_add(errors, E_SEMANTIC, node->line, 0, msg);
             }
-            node->inferred = node->as.unary.operand->inferred == TYPE_STR ? TYPE_INT : node->as.unary.operand->inferred;
+            /* ulto always gives sotti/mittha, whatever it is applied to */
+            node->inferred = (node->as.unary.op == T_BANG || node->as.unary.operand->inferred == TYPE_STR)
+                             ? TYPE_INT : node->as.unary.operand->inferred;
             break;
 
         case N_ASSIGN:
@@ -582,6 +596,11 @@ static void walk_node(Node *node, ErrorList *errors) {
                 Symbol *sym = st_lookup(node->as.call.name);
                 node->inferred = sym->type;
                 if (sym->is_function) {
+                    /* C reads top to bottom, so a kaj that is called above its
+                     * own definition needs a prototype in the generated code. */
+                    if (in_function && !sym->is_defined && sym->decl) {
+                        sym->decl->as.func_decl.needs_prototype = 1;
+                    }
                     if (sym->param_count != node->as.call.argc) {
                         char msg[256];
                         snprintf(msg, sizeof(msg), MSG_ERR_ARG_COUNT, node->line, node->as.call.name, sym->param_count, node->as.call.argc);
@@ -667,6 +686,11 @@ static void walk_node(Node *node, ErrorList *errors) {
                 node->inferred = sym->type;
                 node->inferred_arr = sym->array_size;
                 node->inferred_ptr = sym->is_pointer;
+                /* A top-level variable normally lives inside C's main(). If a
+                 * kaj uses it too, codegen has to move it to file scope. */
+                if (in_function && !sym->is_function && sym->decl) {
+                    sym->decl->as.var_decl.is_shared = 1;
+                }
             }
             break;
 
@@ -827,6 +851,7 @@ static void first_pass_functions(Node *ast, ErrorList *errors) {
                 Symbol *sym = st_lookup_current(decl->as.func_decl.name);
                 if (sym) {
                     sym->is_function = 1;
+                    sym->decl = decl;
                     sym->param_count = decl->as.func_decl.param_count;
                     if (sym->param_count > 0) {
                         sym->param_types = malloc(sym->param_count * sizeof(DataType));
@@ -853,6 +878,7 @@ void semantic_analyze(Node *ast, ErrorList *errors) {
     
     in_function = 0;
     loop_depth = 0;
+    current_ret_type = TYPE_NONE;
     current_parent = NULL;
     st_push_scope(); // Global scope
     first_pass_functions(ast, errors);

@@ -1,0 +1,14 @@
+// 191_short_circuit.bnl — ebong / tasara skip the right side once decided
+kaj shongkha dak() {
+    dekhao("dak ");
+    ferot 1;
+}
+
+shongkha x = 0;
+shongkha pointer p = faka;
+
+jodi (x != 0 ebong 10 / x > 1) { dekhao("bhul\n"); } nahole { dekhao("nirapod 1\n"); }
+jodi (x == 0 tasara 10 / x > 1) { dekhao("nirapod 2\n"); }
+jodi (p != faka ebong p.erman() > 1) { dekhao("bhul\n"); } nahole { dekhao("nirapod 3\n"); }
+jodi (x == 1 ebong dak() == 1) { dekhao("bhul\n"); }
+jodi (x == 0 ebong dak() == 1) { dekhao("ek bar\n"); }

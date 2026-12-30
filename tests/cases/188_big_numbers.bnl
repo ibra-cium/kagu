@@ -1,0 +1,11 @@
+// 188_big_numbers.bnl — number literals keep all their digits in the generated C
+shongkha lokkho = 1234567;
+shongkha boro = 2147483647;
+doshomik dam = 1234.5678;
+doshomik pi = 3.14;
+
+dekhao(lokkho, "\n");
+dekhao(boro, "\n");
+dekhao(lokkho + 1000001, "\n");
+dekhao(dam.ghor(4), "\n");
+dekhao(pi, "\n");

@@ -1,5 +1,6 @@
 #include "codegen.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static int needs_stdlib = 0;
@@ -81,12 +82,28 @@ static void emit_char_literal(StrBuf *out, int ch_val) {
     sb_append_char(out, '\'');
 }
 
+/* Emit a number so that C reads back exactly the value the student wrote.
+ * Plain "%g" keeps only 6 digits and turned 1234567 into 1.23457e+06. Decimals
+ * use the fewest digits that survive the round trip, so 3.14 stays 3.14. */
+static void emit_number(StrBuf *out, double value) {
+    char buf[64];
+    if (value < 1e18 && value == (double)(long long)value) {
+        snprintf(buf, sizeof(buf), "%.0f", value);
+    } else {
+        for (int digits = 6; digits <= 17; digits++) {
+            snprintf(buf, sizeof(buf), "%.*g", digits, value);
+            if (strtod(buf, NULL) == value) break;
+        }
+    }
+    sb_append(out, buf);
+}
+
 static void codegen_expr_inner(StrBuf *out, Node *expr, int parent_prec, int is_right_child) {
     if (!expr) return;
 
     switch (expr->type) {
         case N_LITERAL_NUM:
-            sb_appendf(out, "%g", expr->as.num.value);
+            emit_number(out, expr->as.num.value);
             break;
         case N_LITERAL_STR:
             sb_append_char(out, '"');
@@ -265,6 +282,61 @@ static void codegen_if(StrBuf *out, Node *stmt, int depth, int is_else_if) {
     if (!is_else_if) sb_append(out, "\n");
 }
 
+/* "int x", "float *p", "char naam[100]" — a declaration without its value. */
+static void codegen_declarator(StrBuf *out, Node *decl) {
+    if (decl->as.var_decl.t == TYPE_INT) sb_append(out, "int ");
+    else if (decl->as.var_decl.t == TYPE_FLOAT) sb_append(out, "float ");
+    else sb_append(out, "char ");
+
+    if (decl->as.var_decl.is_pointer) sb_append_char(out, '*');
+    sb_append(out, decl->as.var_decl.name);
+    if (decl->as.var_decl.array_size > 0) {
+        sb_appendf(out, "[%d]", decl->as.var_decl.array_size);
+    } else if (decl->as.var_decl.t == TYPE_STR) {
+        sb_appendf(out, "[%d]", LEKHA_SIZE);
+    }
+}
+
+/* Copy text into a lekha buffer, cutting it at LEKHA_MAX_CHARS. */
+static void codegen_text_copy(StrBuf *out, const char *name, Node *value, int depth) {
+    needs_string = 1;
+    sb_indent(out, depth);
+    sb_appendf(out, "strncpy(%s, ", name);
+    codegen_expression(out, value);
+    sb_appendf(out, ", %d);\n", LEKHA_MAX_CHARS);
+    sb_indent(out, depth);
+    sb_appendf(out, "%s[%d] = '\\0';\n", name, LEKHA_MAX_CHARS);
+}
+
+/* A shared variable is declared at file scope, where C zeroes it. Its starting
+ * value is still assigned inside main(), at the line the student wrote it. */
+static void codegen_shared_init(StrBuf *out, Node *decl, int depth) {
+    const char *name = decl->as.var_decl.name;
+    Node *init = decl->as.var_decl.init;
+    if (!init) return;
+
+    if (init->type == N_ARR_INIT) {
+        for (int i = 0; i < init->as.arr_init.count; i++) {
+            sb_indent(out, depth);
+            sb_appendf(out, "%s[%d] = ", name, i);
+            codegen_expression(out, init->as.arr_init.items[i]);
+            sb_append(out, ";\n");
+        }
+    } else if (decl->as.var_decl.t == TYPE_STR) {
+        codegen_text_copy(out, name, init, depth);
+    } else {
+        sb_indent(out, depth);
+        sb_appendf(out, "%s = ", name);
+        codegen_expression(out, init);
+        sb_append(out, ";\n");
+    }
+}
+
+/* True for a text literal that would not fit in char[LEKHA_SIZE]. */
+static int is_long_text(Node *node) {
+    return node->type == N_LITERAL_STR && strlen(node->as.str.value) > LEKHA_MAX_CHARS;
+}
+
 void codegen_statement(StrBuf *out, Node *stmt, int depth) {
     if (!stmt) return;
 
@@ -303,7 +375,9 @@ void codegen_statement(StrBuf *out, Node *stmt, int depth) {
             if (stmt->as.assign.op == T_SLASH_EQ && !is_literal_nonzero(stmt->as.assign.value)) {
                 sb_indent(out, depth);
                 codegen_expression(out, stmt->as.assign.target);
-                if (stmt->as.assign.target->inferred == TYPE_FLOAT) {
+                /* x /= 2.5 must divide as decimals even when x is a shongkha */
+                if (stmt->as.assign.target->inferred == TYPE_FLOAT ||
+                    stmt->as.assign.value->inferred == TYPE_FLOAT) {
                     needs_div_float = 1;
                     sb_append(out, " = _bnl_div_float(");
                 } else {
@@ -415,7 +489,8 @@ void codegen_statement(StrBuf *out, Node *stmt, int depth) {
                 if (stmt->as.for_stmt.step->type == N_ASSIGN) {
                     if (stmt->as.for_stmt.step->as.assign.op == T_SLASH_EQ && !is_literal_nonzero(stmt->as.for_stmt.step->as.assign.value)) {
                         codegen_expression(out, stmt->as.for_stmt.step->as.assign.target);
-                        if (stmt->as.for_stmt.step->as.assign.target->inferred == TYPE_FLOAT) {
+                        if (stmt->as.for_stmt.step->as.assign.target->inferred == TYPE_FLOAT ||
+                            stmt->as.for_stmt.step->as.assign.value->inferred == TYPE_FLOAT) {
                             needs_div_float = 1;
                             sb_append(out, " = _bnl_div_float(");
                         } else {
@@ -457,6 +532,10 @@ void codegen_statement(StrBuf *out, Node *stmt, int depth) {
             break;
             
         case N_VAR_DECL:
+            if (stmt->as.var_decl.is_shared) {
+                codegen_shared_init(out, stmt, depth);
+                break;
+            }
             sb_indent(out, depth);
             if (stmt->as.var_decl.t == TYPE_INT) sb_append(out, "int ");
             else if (stmt->as.var_decl.t == TYPE_FLOAT) sb_append(out, "float ");
@@ -486,15 +565,10 @@ void codegen_statement(StrBuf *out, Node *stmt, int depth) {
             
             if (stmt->as.var_decl.init) {
                 if (stmt->as.var_decl.t == TYPE_STR && !stmt->as.var_decl.is_pointer &&
-                    stmt->as.var_decl.array_size == 0 && stmt->as.var_decl.init->type != N_LITERAL_STR) {
-                    needs_string = 1;
+                    stmt->as.var_decl.array_size == 0 &&
+                    (stmt->as.var_decl.init->type != N_LITERAL_STR || is_long_text(stmt->as.var_decl.init))) {
                     sb_append(out, ";\n");
-                    sb_indent(out, depth);
-                    sb_appendf(out, "strncpy(%s, ", stmt->as.var_decl.name);
-                    codegen_expression(out, stmt->as.var_decl.init);
-                    sb_appendf(out, ", %d);\n", LEKHA_MAX_CHARS);
-                    sb_indent(out, depth);
-                    sb_appendf(out, "%s[%d] = '\\0';\n", stmt->as.var_decl.name, LEKHA_MAX_CHARS);
+                    codegen_text_copy(out, stmt->as.var_decl.name, stmt->as.var_decl.init, depth);
                     break;
                 }
                 sb_append(out, " = ");
@@ -630,7 +704,8 @@ void codegen_statement(StrBuf *out, Node *stmt, int depth) {
     }
 }
 
-static void codegen_function(StrBuf *out, Node *func) {
+/* "int jog(int a, int b)" — shared by the definition and the prototype. */
+static void codegen_function_header(StrBuf *out, Node *func) {
     if (func->as.func_decl.ret_type == TYPE_INT) sb_append(out, "int ");
     else if (func->as.func_decl.ret_type == TYPE_FLOAT) sb_append(out, "float ");
     else if (func->as.func_decl.ret_type == TYPE_STR) sb_append(out, "char* ");
@@ -663,8 +738,12 @@ static void codegen_function(StrBuf *out, Node *func) {
             }
         }
     }
-    sb_append(out, ") ");
-    
+    sb_append(out, ")");
+}
+
+static void codegen_function(StrBuf *out, Node *func) {
+    codegen_function_header(out, func);
+    sb_append(out, " ");
     codegen_statement(out, func->as.func_decl.body, 0);
     sb_append(out, "\n");
 }
@@ -679,6 +758,22 @@ void codegen_program(StrBuf *out, Node *program) {
     needs_div_float = 0;
     StrBuf inner_out;
     sb_init(&inner_out);
+
+    /* Shared variables and prototypes come first: functions below use them. */
+    int has_top_lines = 0;
+    for (int i = 0; i < program->as.program.count; i++) {
+        Node *stmt = program->as.program.items[i];
+        if (stmt->type == N_VAR_DECL && stmt->as.var_decl.is_shared) {
+            codegen_declarator(&inner_out, stmt);
+        } else if (stmt->type == N_FUNC_DECL && stmt->as.func_decl.needs_prototype) {
+            codegen_function_header(&inner_out, stmt);
+        } else {
+            continue;
+        }
+        sb_append(&inner_out, ";\n");
+        has_top_lines = 1;
+    }
+    if (has_top_lines) sb_append(&inner_out, "\n");
 
     for (int i = 0; i < program->as.program.count; i++) {
         Node *stmt = program->as.program.items[i];

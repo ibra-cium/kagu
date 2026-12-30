@@ -14,6 +14,8 @@ typedef struct {
     int *param_ptrs;
     int array_size;
     int is_pointer;
+    Node *decl;         /* top-level variable or kaj this name belongs to, else NULL */
+    int is_defined;     /* kaj only: its body has already been reached */
 } Symbol;
 
 void    st_init(void);

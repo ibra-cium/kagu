@@ -1,0 +1,11 @@
+// e76_return_type_mismatch.bnl — ferot must match the kaj's declared type
+kaj lekha naam() {
+    ferot 5;
+}
+kaj shongkha boyosh() {
+    ferot "kuri";
+}
+kaj doshomik dam() {
+    ferot 'a';
+}
+dekhao(naam());

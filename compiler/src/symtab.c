@@ -82,6 +82,8 @@ int st_declare(const char *name, DataType t, int line, int array_size, int is_po
     sym->param_ptrs = NULL;
     sym->array_size = array_size;
     sym->is_pointer = is_pointer;
+    sym->decl = NULL;
+    sym->is_defined = 0;
     
     return 1;
 }

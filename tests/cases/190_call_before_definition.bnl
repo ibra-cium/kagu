@@ -1,0 +1,27 @@
+// 190_call_before_definition.bnl — a kaj may call one that is written below it
+kaj doshomik bhag_fol(shongkha a) {
+    ferot ordhek(a) + 1;
+}
+
+kaj doshomik ordhek(shongkha a) {
+    ferot a / 2.0 + 0.5;
+}
+
+kaj shongkha jor(shongkha n) {
+    jodi (n == 0) {
+        ferot 1;
+    } nahole {
+        ferot bijor(n - 1);
+    }
+}
+
+kaj shongkha bijor(shongkha n) {
+    jodi (n == 0) {
+        ferot 0;
+    } nahole {
+        ferot jor(n - 1);
+    }
+}
+
+dekhao(bhag_fol(6), "\n");
+dekhao(jor(10), " ", bijor(10), "\n");
